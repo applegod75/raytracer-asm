@@ -13,13 +13,33 @@
 ; returns the actual address of a vector by its index
 vec3_index_to_address:
 	mul ax, 4 * 3 ; 4 bytes per float, 3 floats per vector.
-	add ax, vec0_x
+	add ax, vec0_x ; depends on a symbol in raytracer/raytracer.asm, look there for explanation
 	mov di, ax
 	xor ax, ax
 	mov es, ax
 
 	ret
 
+; leaf
+; expects 1 argument
+; returns 2 values
+;
+; arguments:
+;	> ax: the index of the float
+;
+; return values:
+;	> di: the memory address of the float
+;	> es: always 0
+;
+; returns the actual address of a float by its index
+flt_index_to_address:
+	mul ax, 4 ; 4 bytes per float
+	add ax, flt0
+	mov di, ax
+	xor ax, ax
+	mov es, ax
+	
+	ret
 
 ; nonleaf
 ; expects 1 argument
@@ -101,35 +121,39 @@ vec3_add:
 ;
 ; arguments:
 ; 	> ax: the destination vector
-;	> bx: the operand vector
+;	> bx: the operand float
 ;
-; multiplies two vectors by eachother
+; multiplies a vector and a float with eachother
 vec3_mul:
 	push di
 	push es
+
+	; move ax to bx and bx to ax
 	push ax
 	mov ax, bx
 	pop bx
-	
-	call vec3_index_to_address
-	fld dword [es:di]
-	add di, 4
-	fld dword [es:di]
-	add di, 4
-	fld dword [es:di]
 
+	; load operand to fpu
+	; I do this three times to allow me to reuse the same float value every time.
+	; Otherwise the result of the fmul operation would be persistent
+	call flt_index_to_address
+	fld dword [es:di]
+	fld dword [es:di]
+	fld dword [es:di]
+	
+	; multiply every part of the vector with the float and write the result back to the vector
 	mov ax, bx
 	call vec3_index_to_address
-	add di, 8
 
+	; pop the result value to not multiply following values with a stale operand
 	fmul dword [es:di]
 	fstp dword [es:di]
 	
-	sub di, 4
+	add di, 4
 	fmul dword [es:di]
 	fstp dword [es:di]
 	
-	sub di, 4
+	add di, 4
 	fmul dword [es:di]
 	fstp dword [es:di]
 
@@ -137,4 +161,43 @@ vec3_mul:
 	pop di
 	ret
 
+integer_one: dd 1
+
+; nonleaf
+; expects 2 arguments
+; returns nothing
+;
+; arguments:
+;	> ax: the vector
+;	> bx: the float to divide the vector by
+;
+; note:
+;	this clobbers whichever float you pass in
+;
+; divides a vector by a float
+vec3_div:
+	push di
+	push es
+	
+	push bx
+	push ax
+	mov ax, bx
+	pop bx
+
+	; this sets the float that was passed in to 1 divided by the operand float
+	; I do this so I can now just multiply the vector by  this value and
+	; get the same result as if I used division
+	call flt_index_to_address
+	fild dword [integer_one]
+	fdiv dword [es:di]
+	fstp [es:di]
+
+	mov ax, bx
+	pop bx
+	call vec3_mul
+	
+	pop es
+	pop di
+	ret
+	
 

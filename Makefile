@@ -8,7 +8,7 @@
 ./build/bootloader.bin: ./boot/bootloader.asm ./build/
 	nasm -o ./build/bootloader.bin ./boot/bootloader.asm
 
-./build/raytracer.bin: ./raytracer/raytracer.asm
+./build/raytracer.bin: ./raytracer/raytracer.asm ./raytracer/vec3.asm
 	nasm -I ./raytracer/ -o ./build/raytracer.bin ./raytracer/raytracer.asm
 
 ./build/:
