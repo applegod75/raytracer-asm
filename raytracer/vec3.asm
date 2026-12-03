@@ -34,7 +34,7 @@ vec3_index_to_address:
 ; returns the actual address of a float by its index
 flt_index_to_address:
 	mul ax, 4 ; 4 bytes per float
-	add ax, flt0
+	add ax, flt0 ; depends on a symbol in raytracer/raytracer.asm, look there for explanation
 	mov di, ax
 	xor ax, ax
 	mov es, ax
@@ -183,17 +183,27 @@ vec3_div:
 	push ax
 	mov ax, bx
 	pop bx
+	
+	; an overview of the registers because this is very hard to track:
+	; (I will be inserting this a few times because register usage in this function is weird)
+	; ax = float*, bx = vec3*, top of stack = float*
 
 	; this sets the float that was passed in to 1 divided by the operand float
 	; I do this so I can now just multiply the vector by  this value and
 	; get the same result as if I used division
 	call flt_index_to_address
+
+	; registers:
+	; ax = clobbered (0), bx = vec3*, top of stack = float*
 	fild dword [integer_one]
 	fdiv dword [es:di]
 	fstp [es:di]
 
 	mov ax, bx
 	pop bx
+
+	; registers:
+	; ax = vec3*, bx = float*, top of stack = empty (technically es because of conventions)
 	call vec3_mul
 	
 	pop es
