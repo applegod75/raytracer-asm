@@ -20,27 +20,6 @@ vec3_index_to_address:
 
 	ret
 
-; leaf
-; expects 1 argument
-; returns 2 values
-;
-; arguments:
-;	> ax: the index of the float
-;
-; return values:
-;	> di: the memory address of the float
-;	> es: always 0
-;
-; returns the actual address of a float by its index
-flt_index_to_address:
-	mul ax, 4 ; 4 bytes per float
-	add ax, flt0 ; depends on a symbol in raytracer/raytracer.asm, look there for explanation
-	mov di, ax
-	xor ax, ax
-	mov es, ax
-	
-	ret
-
 ; nonleaf
 ; expects 1 argument
 ; returns nothing
@@ -171,39 +150,31 @@ integer_one: dd 1
 ;	> ax: the vector
 ;	> bx: the float to divide the vector by
 ;
-; note:
-;	this clobbers whichever float you pass in
-;
 ; divides a vector by a float
 vec3_div:
 	push di
 	push es
 	
-	push bx
 	push ax
 	mov ax, bx
 	pop bx
 	
-	; an overview of the registers because this is very hard to track:
-	; (I will be inserting this a few times because register usage in this function is weird)
-	; ax = float*, bx = vec3*, top of stack = float*
-
 	; this sets the float that was passed in to 1 divided by the operand float
 	; I do this so I can now just multiply the vector by  this value and
 	; get the same result as if I used division
 	call flt_index_to_address
 
 	; registers:
-	; ax = clobbered (0), bx = vec3*, top of stack = float*
+	; ax = clobbered (0), bx = vec3*, top of stack = float index
 	fild dword [integer_one]
 	fdiv dword [es:di]
-	fstp [es:di]
+	fstp dword [flt_rtn]
 
 	mov ax, bx
-	pop bx
+	mov bx, 5
 
 	; registers:
-	; ax = vec3*, bx = float*, top of stack = empty (technically es because of conventions)
+	; ax = vec3 index, bx = float index, top of stack = empty (technically es because of conventions)
 	call vec3_mul
 	
 	pop es
@@ -211,3 +182,108 @@ vec3_div:
 	ret
 	
 
+; nonleaf
+; expects 1 argument
+; returns nothing
+;
+; arguments:
+;	> ax: the index of the vector to calculate the length squared of
+;
+; this sets flt_rtn (index 5) to whatever the length squared of the given vec3 is
+vec3_length_squared:
+	push di
+	push es
+
+	call vec3_index_to_address
+	
+	fld dword [es:di]
+	fmul ST0
+	add di, 4
+	
+	fld dword [es:di]
+	fmul ST0
+	add di, 4
+	
+	fld dword [es:di]
+	fmul ST0
+
+	faddp ST1, ST0
+	faddp ST1, ST0
+	
+
+	mov ax, 5
+	call flt_index_to_address
+	fstp dword [es:di]
+
+	pop es
+	pop di
+	ret
+
+; nonleaf
+; expects 1 argument
+; returns nothing
+;
+; arguments:
+; 	> ax: the index of the vector to calculate the length of
+;
+; this sets flt_rtn (index 5) to whatever the length of the given vec3 is
+vec3_length:
+	push di
+	push es
+
+	; move the length^2 into flt_rtn (index 5)
+	call vec3_length_squared
+	
+	mov ax, 5
+	call flt_index_to_address
+	
+	fld dword [es:di]
+	fsqrt
+	fstp dword [es:di]
+
+	pop es
+	pop di
+	ret
+
+; nonleaf
+; expects 2 arguments
+; returns nothing
+;
+; arguments:
+; 	> ax: vector 1
+;	> bx: vector 2
+;
+; sets flt_rtn to the dot product of the two vectors
+vec3_dot:
+	push di
+	push es
+
+	call vec3_index_to_address
+	fld dword [es:di]
+	add di, 4
+	fld dword [es:di]
+	add di, 4
+	fld dword [es:di]
+
+	mov ax, bx
+	call vec3_index_to_address
+
+	fmul ST2, dword [es:di]
+	add di, 4
+	
+	fmul ST1, dword [es:di]
+	add di, 4
+
+	fmul ST0, dword [es:di]
+
+	faddp ST1, ST0
+	faddp ST1, ST0
+	
+	mov ax, 5
+	call flt_index_to_address
+
+	fstp dword [es:di]
+
+	pop es
+	pop di
+	ret
