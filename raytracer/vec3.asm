@@ -10,6 +10,9 @@
 ;	> di: the memory address of the vector
 ;	> es: always 0
 ;
+; note:
+; 	This function will never clobber any register other than ax
+;
 ; returns the actual address of a vector by its index
 vec3_index_to_address:
 	mul ax, 4 * 3 ; 4 bytes per float, 3 floats per vector.
@@ -19,6 +22,48 @@ vec3_index_to_address:
 	mov es, ax
 
 	ret
+
+; nonleaf
+; expects 2 arguments
+; returns nothing
+;
+; arguments:
+; 	> ax: the index of the destination vector
+; 	> bx: the index of the source vector
+;
+; copies a vector from the source to the destination argument
+vec3_copy:
+	push di
+	push es
+	
+	call vec3_index_to_address
+
+	mov ax, bx
+	mov si, di
+	call vec3_index_to_address
+
+	; place the Source in Si and Destination in Di
+	xchg si, di
+	; clear ax because I use it as `i` in the following loop
+	xor ax, ax
+
+_vec3_copy_loop:
+	mov cx, word [es:si] ; copy 2 bytes from the source to the destination vector
+	mov word [es:di], cx
+
+	add di, 2
+	add si, 2
+
+	inc ax
+	cmp ax, 6
+	je short _vec3_copy_loop_end
+	jmp short _vec3_copy_loop
+
+_vec3_copy_loop_end:
+	pop es
+	pop di
+	ret	
+
 
 ; nonleaf
 ; expects 1 argument
@@ -62,9 +107,8 @@ vec3_zero:
 vec3_add:
 	push di
 	push es	
-	push ax
-	mov ax, bx
-	pop bx
+	
+	xchg ax, bx
 
 	call vec3_index_to_address
 
@@ -107,10 +151,7 @@ vec3_mul:
 	push di
 	push es
 
-	; move ax to bx and bx to ax
-	push ax
-	mov ax, bx
-	pop bx
+	xchg ax, bx
 
 	; load operand to fpu
 	; I do this three times to allow me to reuse the same float value every time.
@@ -155,9 +196,7 @@ vec3_div:
 	push di
 	push es
 	
-	push ax
-	mov ax, bx
-	pop bx
+	xchg ax, bx
 	
 	; this sets the float that was passed in to 1 divided by the operand float
 	; I do this so I can now just multiply the vector by  this value and
@@ -268,13 +307,16 @@ vec3_dot:
 	mov ax, bx
 	call vec3_index_to_address
 
-	fmul ST2, dword [es:di]
+	fld dword [es:di]
+	fmulp ST3, ST0
 	add di, 4
 	
-	fmul ST1, dword [es:di]
+	fld dword [es:di]
+	fmulp ST2, ST0
 	add di, 4
 
-	fmul ST0, dword [es:di]
+	fld dword [es:di]
+	fmulp ST1, ST0
 
 	faddp ST1, ST0
 	faddp ST1, ST0
@@ -283,6 +325,110 @@ vec3_dot:
 	call flt_index_to_address
 
 	fstp dword [es:di]
+
+	pop es
+	pop di
+	ret
+
+; nonleaf
+; expects 1 argument
+; returns nothing
+;
+; arguments:
+;	> ax: the vector to calculate the unit vector of.
+;
+; note:
+;	this overwrites the vector you pass in
+; calculates the unit vector of the vector you pass in
+vec3_unit_vector:
+	push di
+	push es
+	
+	push ax
+	call vec3_length
+	
+	pop ax
+	mov bx, 5
+	call vec3_div
+	
+	pop es
+	pop di
+	ret
+
+; nonleaf
+; expects 2 arguments
+; returns nothing
+;
+; arguments:
+;	> ax: the destination vector
+;	> bx: the source vector
+;
+; calculates the cross product of 2 vectors
+vec3_cross:
+	push di
+	push es
+
+	call vec3_index_to_address ; get the address of the destination vector to di
+
+	mov si, di ; si = dst*, di = dst*
+	mov ax, bx ; ax = src index
+	call vec3_index_to_address ; di = src*
+	
+	; set Si to the Source vector and Di to the Destination vector
+	xchg si, di; di = dst*, si = src*
+
+	; destination.y * source.z
+	add di, 4 ; es:di = destination.y
+	add si, 8 ; es:si = source.z
+	
+	fld dword [es:di]  ; ST0 = destination.y
+	fmul dword [es:si] ; ST0 = destination.y * source.z
+
+	; destination.z * source.y
+	add di, 4 ; es:di = destination.z
+	sub si, 4 ; es:si = source.y
+
+	fld dword [es:di]  ; ST0 = destination.z
+	fmul dword [es:si] ; ST0 = destination.z * source.y
+
+	fsubp ST1, ST0 ; ST0 = (dst.y * src.z) - (dst.z * src.y)
+	
+	sub di, 8 			; get the address of the target vector
+	fstp dword [es:di]  ; write the result to its x value
+	sub si, 4	; reset si
+
+	add di, 8 	; es:di = destination.z
+				; es:si = source.x
+	
+	fld dword [es:di]  ; ST0 = destination.z
+	fmul dword [es:si] ; ST0 = destination.z * source.x
+
+	sub di, 8  	; es:di = destination.x
+	add si, 8	; es:si = source.z
+
+	fld dword [es:di]  ; ST0 = destination.x
+	fmul dword [es:si] ; ST0 = destination.x * source.z
+
+	fsubp ST1, ST0 ; ST0 = (dst.z * src.x) - (dst.x * src.z)
+	add di, 4 ; get target's y address
+	fstp dword [es:di] ; write the result to the target's y value
+	sub si, 8 ; reset si
+
+	add si, 4   ; es:si = source.y
+				; es:di = destination.x
+
+	fld dword [es:di]  ; ST0 = destination.x
+	fmul dword [es:si] ; ST0 = destination.x * source.y
+
+	sub si, 4 ; es:si = source.x
+	add di, 4 ; es:di = destination.y
+
+	fld dword [es:di]  ; ST0 = destination.y
+	fmul dword [es:si] ; ST0 = destination.y * source.x
+
+	fsubp ST1, ST0 ; ST0 = (dst.x * src.y) - (dst.y * src.x)
+	add di, 4 ; get address of target z value
+	fstp dword [es:di] ; write result to z value
 
 	pop es
 	pop di

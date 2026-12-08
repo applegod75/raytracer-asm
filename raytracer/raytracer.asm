@@ -32,7 +32,11 @@ org 0x8000
 ;
 ; [description] (a short description of what the function actually does, generally one line)
 ; ==========================================================================
-
+;
+; Every label that should not be jumped to or called (unless there is a clear explanarion, like the _entry and _start labels)
+; must be prefixed with an underscore. This includes labels that are used as loops.
+; Any label used only within a function itself should also be prefixed with the function name.
+; Thus, if you have a function `foo` and need to write a loop in it, you would name its label: _foo_loop
 
 _entry:
 	jmp long _start
@@ -75,4 +79,4 @@ _start:
 	finit ; initialize the FPU (the cpu segment that will be doing all floating point mathematics)
 
 
-times 1024 - $ + _start db 0
+times 4096 - $ + _start db 0
